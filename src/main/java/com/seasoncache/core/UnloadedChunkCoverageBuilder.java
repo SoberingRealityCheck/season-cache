@@ -9,6 +9,7 @@ import com.seasoncache.integration.SeasonProvider;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.Holder;
+import net.minecraft.core.QuartPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.storage.LevelResource;
@@ -295,7 +296,10 @@ public final class UnloadedChunkCoverageBuilder {
         }
 
         if (biomeEntry == null) {
-            biomeEntry = world.getBiome(samplePos);
+            // Ask the generator, not the level: getBiome waits on the server thread for a chunk
+            // that is part-way through loading.
+            biomeEntry = world.getUncachedNoiseBiome(
+                    QuartPos.fromBlock(worldX), QuartPos.fromBlock(surfaceY), QuartPos.fromBlock(worldZ));
             biomeId = biomeEntry.unwrapKey().map(key -> key.identifier().toString()).orElse(null);
             if (biomeId == null || biomeId.isBlank()) return;
         }

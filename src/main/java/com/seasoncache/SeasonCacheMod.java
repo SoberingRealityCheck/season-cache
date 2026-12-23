@@ -564,7 +564,10 @@ public final class SeasonCacheMod implements ModInitializer {
         long maxMillis = this.config.budgetFor(this.config.gameplayBudget).maxMillisPerTick();
         long startNs = System.nanoTime();
 
-        while (!this.loadedSweepQueue.isEmpty()
+        // Chunks whose neighbours are still loading go back to the tail, so look at
+        // each queued chunk at most once per tick.
+        int remaining = this.loadedSweepQueue.size();
+        while (remaining-- > 0
                 && ((System.nanoTime() - startNs) / 1_000_000L) < maxMillis) {
             long key = this.loadedSweepQueue.removeFirst();
             this.loadedSweepQueued.remove(key);
@@ -578,11 +581,34 @@ public final class SeasonCacheMod implements ModInitializer {
                 continue;
             }
 
+            // reconcile reads and updates blocks one step outside the chunk. Doing that
+            // against a missing neighbour loads or generates it on the server thread and
+            // stalls every other chunk, so wait until the neighbours are there.
+            if (!loadedWithNeighbours(overworld, chunkPos)) {
+                this.loadedSweepQueued.add(key);
+                this.loadedSweepQueue.addLast(key);
+                continue;
+            }
+
             // reconcile runs applyChunkTruth and calls markChunkCleared.
             // Only stamp swept after it actually executes.
             this.reconciler.reconcile(overworld, chunkPos);
             this.store.markChunkSwept(overworld, chunkPos, currentEpoch);
         }
+    }
+
+    /**
+     * True when the chunk and its four side neighbours are fully loaded. Uses getChunkNow, which
+     * never waits: hasChunk only looks at the ticket level, so it is already true while a chunk
+     * is still loading or generating.
+     */
+    private static boolean loadedWithNeighbours(ServerLevel world, ChunkPos pos) {
+        var chunks = world.getChunkSource();
+        return chunks.getChunkNow(pos.x(), pos.z()) != null
+                && chunks.getChunkNow(pos.x() + 1, pos.z()) != null
+                && chunks.getChunkNow(pos.x() - 1, pos.z()) != null
+                && chunks.getChunkNow(pos.x(), pos.z() + 1) != null
+                && chunks.getChunkNow(pos.x(), pos.z() - 1) != null;
     }
 
     private boolean hasOverworldPlayers(MinecraftServer server) {

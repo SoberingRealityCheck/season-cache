@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.3 — Never load a neighbour chunk on the server thread
+
+`reconcile` reads and updates blocks one step outside its chunk (the shoreline check for ice,
+and neighbour shape updates). At the edge of the loaded area that neighbour is not there yet, so
+Minecraft loaded or generated it on the server thread and every other chunk waited. A chunk is
+now swept only once its four side neighbours are loaded; until then it stays queued.
+
+The coverage builder had the same problem when it looked up the biome of a chunk that was still
+loading. It now asks the world generator, which doesn't wait.
+
 ## 1.3.2 — Crash when opening a second world
 
 ### Bug fix — IllegalThreadStateException on server start
